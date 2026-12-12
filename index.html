@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice Address Replacer</title>
+
+  <!-- PDF-Lib edits the ORIGINAL PDF directly -->
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f4f6f8;
+      margin: 0;
+      padding: 24px;
+      color: #222;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 26px;
+    }
+
+    .status {
+      padding: 12px;
+      border-radius: 10px;
+      background: #eef5ff;
+      color: #1d4ed8;
+      margin-bottom: 20px;
+    }
+
+    .error {
+      background: #fff1f2;
+      color: #be123c;
+    }
+
+    .success {
+      background: #ecfdf3;
+      color: #027a48;
+    }
+
+    .drop-zone {
+      background: white;
+      border: 3px dashed #9aa4b2;
+      border-radius: 14px;
+      padding: 35px;
+      min-height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-bottom: 20px;
+    }
+
+    .drop-zone.dragover {
+      border-color: #1f6feb;
+      background: #eef5ff;
+    }
+
+    .drop-zone strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+
+    .drop-zone small {
+      color: #667085;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 130px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #ccd1d8;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 14px;
+      resize: vertical;
+    }
+
+    button {
+      border: none;
+      background: #111827;
+      color: white;
+      padding: 14px 20px;
+      border-radius: 10px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    button.secondary {
+      background: #475467;
+      margin-left: 8px;
+    }
+
+    button:disabled {
+      background: #b8bec8;
+      cursor: not-allowed;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 9px;
+      border-radius: 8px;
+      border: 1px solid #ccd1d8;
+      margin-top: 5px;
+    }
+
+    input[type="number"]:disabled {
+      background: #f3f4f6;
+      color: #555;
+    }
+
+    .note {
+      background: #fffbeb;
+      color: #92400e;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Invoice Address Replacer</h1>
+
+    <div id="status" class="status">Waiting for original PDF and pasted address...</div>
+
+    <div id="pdfDrop" class="drop-zone">
+      <div>
+        <strong>1. Drop ORIGINAL invoice PDF here</strong>
+        <small>Example: rechnung_04_62331142.PDF</small>
+      </div>
+      <input id="pdfInput" type="file" accept=".pdf,application/pdf" />
+    </div>
+
+    <div class="card">
+      <h2>2. Paste Correct Address</h2>
+      <textarea id="addressText" placeholder="Paste address here (Ctrl+V)..."></textarea>
+      <button id="applyAddressBtn" class="secondary">Use Pasted Address</button>
+    </div>
+
+    <div class="card">
+      <h2>Address Placement Settings</h2>
+      <p>Adjust these values if needed to cover the old address completely with a white background.</p>
+
+      <div class="settings-grid">
+        <div><label>X Position</label><input id="addrX" type="number" value="55" step="1" disabled /></div>
+        <div><label>Text Y Position</label><input id="addrY" type="number" value="705" step="1" disabled /></div>
+        <div><label>Cover X</label><input id="coverX" type="number" value="40" step="1" disabled /></div>
+        <div><label>Cover Y</label><input id="coverY" type="number" value="620" step="1" disabled /></div>
+        <div><label>Cover Width</label><input id="coverW" type="number" value="239" step="1" disabled /></div>
+        <div><label>Cover Height</label><input id="coverH" type="number" value="130" step="1" disabled /></div>
+        <div><label>Extra Padding</label><input id="coverPadding" type="number" value="-13" step="1" disabled /></div>
+        <div><label>Font Size</label><input id="fontSize" type="number" value="9" step="0.5" disabled /></div>
+        <div><label>Line Gap</label><input id="lineGap" type="number" value="11" step="0.5" disabled /></div>
+        <div><label>Rechnung X</label><input id="rechnungX" type="number" value="55" step="1" disabled /></div>
+        <div><label>Rechnung Y</label><input id="rechnungY" type="number" value="720" step="0.5" disabled /></div>
+        <div><label>Rechnung Font</label><input id="rechnungFontSize" type="number" value="9" step="0.5" disabled /></div>
+      </div>
+
+      <div class="note">
+        The app draws a white rectangle first, then writes RECHNUNG and the new address on top.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Generate Corrected PDF</h2>
+      <button id="generatePdfBtn" disabled>Generate PDF</button>
+      <button id="resetBtn" class="secondary">Reset</button>
+    </div>
+
+    <div class="card">
+      <h2>4. Text for email</h2>
+      <p>Guten Tag,</p>
+      <p>Anbei finden Sie die Rechnung. Bei Fragen stehen wir Ihnen gerne zur Verfügung.</p>
+    </div>
+  </div>
+
+  <script>
+    const PDFDocument = PDFLib.PDFDocument;
+    const StandardFonts = PDFLib.StandardFonts;
+    const rgb = PDFLib.rgb;
+
+    let originalPdfBytes = null;
+    let originalPdfName = "invoice.pdf";
+    let correctedAddress = "";
+
+    const statusBox = document.getElementById("status");
+    const pdfDrop = document.getElementById("pdfDrop");
+    const pdfInput = document.getElementById("pdfInput");
+    const addressText = document.getElementById("addressText");
+    const generatePdfBtn = document.getElementById("generatePdfBtn");
+    const applyAddressBtn = document.getElementById("applyAddressBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function setStatus(message, type) {
+      statusBox.textContent = message;
+      statusBox.className = "status";
+      if (type === "error") statusBox.classList.add("error");
+      if (type === "success") statusBox.classList.add("success");
+    }
+
+    function getNumber(id) {
+      return Number(document.getElementById(id).value || 0);
+    }
+
+    function cleanLines(text) {
+      return text
+        .replaceAll(String.fromCharCode(13), "")
+        .split(String.fromCharCode(10))
+        .map(function(line) { return line.trim(); })
+        .filter(Boolean);
+    }
+
+    function setupDropZone(dropZone, input, callback) {
+      dropZone.addEventListener("click", function() {
+        input.click();
+      });
+
+      input.addEventListener("change", function(event) {
+        const file = event.target.files[0];
+        if (file) readPdfFile(file, callback);
+      });
+
+      dropZone.addEventListener("dragover", function(event) {
+        event.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+
+      dropZone.addEventListener("dragleave", function() {
+        dropZone.classList.remove("dragover");
+      });
+
+      dropZone.addEventListener("drop", function(event) {
+        event.preventDefault();
+        dropZone.classList.remove("dragover");
+        const file = event.dataTransfer.files[0];
+        if (file) readPdfFile(file, callback);
+      });
+    }
+
+    function readPdfFile(file, callback) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        setStatus("Please use a PDF file.", "error");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function() {
+        callback(reader.result, file.name);
+      };
+      reader.onerror = function() {
+        setStatus("Could not read PDF file.", "error");
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function handlePdfUpload(arrayBuffer, fileName) {
+      originalPdfBytes = arrayBuffer;
+      originalPdfName = fileName;
+      setStatus("Loaded original PDF: " + fileName, "success");
+      updateButtons();
+    }
+
+    function usePastedAddress(showStatus) {
+      correctedAddress = addressText.value.trim();
+      updateButtons();
+
+      if (showStatus) {
+        if (correctedAddress) setStatus("Address pasted and applied.", "success");
+        else setStatus("Address box is empty.", "error");
+      }
+    }
+
+    function updateButtons() {
+      generatePdfBtn.disabled = !(originalPdfBytes && correctedAddress);
+    }
+
+    async function generateMatchedPdf() {
+      if (!originalPdfBytes || !correctedAddress) {
+        setStatus("Please load the original PDF and paste the correct address first.", "error");
+        return;
+      }
+
+      try {
+        const pdfDoc = await PDFDocument.load(originalPdfBytes);
+        const page = pdfDoc.getPages()[0];
+        const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+        const coverX = getNumber("coverX");
+        const coverY = getNumber("coverY");
+        const coverW = getNumber("coverW");
+        const coverH = getNumber("coverH");
+        const padding = getNumber("coverPadding");
+        const addrX = getNumber("addrX");
+        let addrY = getNumber("addrY");
+        const fontSize = getNumber("fontSize");
+        const lineGap = getNumber("lineGap");
+        const rechnungX = getNumber("rechnungX");
+        const rechnungY = getNumber("rechnungY");
+        const rechnungFontSize = getNumber("rechnungFontSize");
+
+        page.drawRectangle({
+          x: coverX - padding,
+          y: coverY - padding,
+          width: coverW + padding * 2,
+          height: coverH + padding * 2,
+          color: rgb(1, 1, 1),
+          opacity: 1
+        });
+
+        page.drawText("RECHNUNG", {
+          x: rechnungX,
+          y: rechnungY,
+          size: rechnungFontSize,
+          font: helveticaBold,
+          color: rgb(0, 0, 0),
+          opacity: 1
+        });
+
+        cleanLines(correctedAddress).forEach(function(line) {
+          page.drawText(line, {
+            x: addrX,
+            y: addrY,
+            size: fontSize,
+            font: helvetica,
+            color: rgb(0, 0, 0),
+            opacity: 1
+          });
+          addrY -= lineGap;
+        });
+
+        const pdfBytes = await pdfDoc.save();
+        const blob = new Blob([pdfBytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+
+        let baseName = originalPdfName;
+        if (baseName.toLowerCase().endsWith(".pdf")) {
+          baseName = baseName.slice(0, -4);
+        }
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "rechnung_addressed.pdf";
+        a.click();
+        URL.revokeObjectURL(url);
+
+        setStatus("Generated corrected PDF.", "success");
+      } catch (error) {
+        setStatus("PDF generation failed: " + error.message, "error");
+      }
+    }
+
+    function resetApp() {
+      originalPdfBytes = null;
+      originalPdfName = "invoice.pdf";
+      correctedAddress = "";
+      pdfInput.value = "";
+      addressText.value = "";
+      setStatus("Reset complete. Waiting for original PDF and pasted address...", "info");
+      updateButtons();
+    }
+
+    applyAddressBtn.addEventListener("click", function() {
+      usePastedAddress(true);
+    });
+
+    addressText.addEventListener("paste", function() {
+      setTimeout(function() {
+        usePastedAddress(true);
+      }, 50);
+    });
+
+    addressText.addEventListener("input", function() {
+      usePastedAddress(false);
+    });
+
+    generatePdfBtn.addEventListener("click", generateMatchedPdf);
+    resetBtn.addEventListener("click", resetApp);
+
+    setupDropZone(pdfDrop, pdfInput, handlePdfUpload);
+  </script>
+</body>
+</html>
